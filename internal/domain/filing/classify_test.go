@@ -259,3 +259,29 @@ func TestLoadErrors(t *testing.T) {
 		t.Errorf("got %#v", err)
 	}
 }
+
+func TestTitleBraces(t *testing.T) {
+	for _, title := range []string{
+		"{foo-bar}", "{ period }", "{Period", "Period}", "{}", "{{period}}", "{period} {", "{pér}",
+	} {
+		s := spec()
+		s.Title = title
+		if _, err := NewConfig("auto-filed", 120, []RuleSpec{s}); err == nil || !strings.Contains(err.Error(), "title") {
+			t.Errorf("%q: %v", title, err)
+		}
+	}
+	s := spec()
+	s.Content = []string{`Example (?P<1st>\w+)`}
+	s.Title = "{1st} {period}"
+	if got := config(t, s).Classify(statement("STATEMENT_20260415.pdf")); got.Title != "Bank 2026-04" {
+		t.Errorf("got %q %q", got.Title, got.Reason)
+	}
+}
+
+func TestGroupNamedPeriod(t *testing.T) {
+	s := spec()
+	s.Content = []string{`(?P<period>Bank)`}
+	if _, err := NewConfig("auto-filed", 120, []RuleSpec{s}); err == nil || !strings.Contains(err.Error(), "content #1") {
+		t.Errorf("got %v", err)
+	}
+}

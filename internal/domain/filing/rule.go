@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"regexp/syntax"
 	"slices"
+	"strings"
 )
 
 // RuleSpec is a rule as the user writes it.
@@ -77,7 +78,8 @@ func NewConfig(autoTag string, maxAgeDays int, specs []RuleSpec) (Config, error)
 	return c, nil
 }
 
-var placeholder = regexp.MustCompile(`\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+// \w+ is every name a group can have.
+var placeholder = regexp.MustCompile(`\{(\w+)\}`)
 
 func newRule(s RuleSpec) (Rule, error) {
 	for _, required := range []struct{ field, value string }{
@@ -136,6 +138,10 @@ func newRule(s RuleSpec) (Rule, error) {
 			return Rule{}, fmt.Errorf("no pattern has a (?P<%s>...) group", g)
 		}
 	}
+	// A mistyped placeholder would end up as written in the title.
+	if strings.ContainsAny(placeholder.ReplaceAllString(r.title, ""), "{}") {
+		return Rule{}, errors.New("title: a brace that is not part of a {placeholder}")
+	}
 	for _, m := range placeholder.FindAllStringSubmatch(r.title, -1) {
 		switch name := m[1]; name {
 		case "period", "year", "month", "day":
@@ -165,6 +171,9 @@ func compile(field, pattern string, groups map[string]bool) (*regexp.Regexp, err
 	for _, name := range re.SubexpNames() {
 		if name == "" {
 			continue
+		}
+		if name == "period" {
+			return nil, fmt.Errorf("%s: a group cannot be named period, {period} comes from the date", field)
 		}
 		if groups[name] {
 			shown := "a group name"
