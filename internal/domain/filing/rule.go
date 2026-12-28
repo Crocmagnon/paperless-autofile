@@ -7,6 +7,8 @@ import (
 	"regexp/syntax"
 	"slices"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // RuleSpec is a rule as the user writes it.
@@ -159,7 +161,7 @@ func compile(field, pattern string, groups map[string]bool) (*regexp.Regexp, err
 	if pattern == "" {
 		return nil, fmt.Errorf("%s: empty pattern", field)
 	}
-	re, err := regexp.Compile(pattern)
+	re, err := regexp.Compile(norm.NFC.String(pattern))
 	if err != nil {
 		reason := "invalid regular expression"
 		var se *syntax.Error

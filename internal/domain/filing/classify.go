@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // The length Paperless-ngx accepts for a title, in characters.
@@ -39,6 +41,7 @@ func (o Outcome) recognised() bool { return len(o.Rules) > 0 && o.Reason == "" }
 
 // Classify applies the rules to a document. It ignores max_age_days.
 func (c Config) Classify(doc Document) Outcome {
+	doc.FileName, doc.Content = norm.NFC.String(doc.FileName), norm.NFC.String(doc.Content)
 	var o Outcome
 	var groups map[string]string
 	for _, r := range c.rules {
