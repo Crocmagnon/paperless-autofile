@@ -300,3 +300,25 @@ func TestTitleTooLong(t *testing.T) {
 		}
 	}
 }
+
+// Some PDFs hold "é" as "e" followed by U+0301, which \p{L} does not match.
+func TestDecomposedAccents(t *testing.T) {
+	const composed, decomposed = "Relevé", "Releve\u0301"
+	for _, name := range []string{"fe\u0301vrier", "aou\u0302t", "DE\u0301CEMBRE"} {
+		got := config(t, textRule("end_of_month", "Payslip {period}")).Classify(Document{Content: "Period: " + name + " 2026"})
+		if len(got.Rules) != 1 || got.Reason != "" {
+			t.Errorf("%q: got %+v", name, got)
+		}
+	}
+	for _, pattern := range []string{composed, decomposed} {
+		for _, text := range []string{composed, decomposed} {
+			s := spec()
+			s.Content = []string{pattern}
+			s.Filename = `^` + pattern + `_(?P<year>\d{4})(?P<month>\d{2})(?P<day>\d{2})\.pdf$`
+			got := config(t, s).Classify(Document{FileName: text + "_20260415.pdf", Content: text})
+			if len(got.Rules) != 1 || got.Reason != "" {
+				t.Errorf("pattern %q, text %q: got %+v", pattern, text, got)
+			}
+		}
+	}
+}

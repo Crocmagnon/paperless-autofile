@@ -26,7 +26,7 @@
             pname = "paperless-autofile";
             version = "latest";
             src = ./.;
-            vendorHash = "sha256-pbA/AlBz3cQYRTMnQ/qBPcinYOKokrBLNhkbRTq54gE=";
+            vendorHash = "sha256-A5J8RiZ4xLxEUoZSq+YS3HXu9EpEFEmHxXFkeInSjew=";
             subPackages = [ "cmd/paperless-autofile" ];
           };
           default = paperless-autofile;

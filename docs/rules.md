@@ -221,8 +221,6 @@ the `content` expressions:
 - `month`: a number (`3` or `03`), or its name in English or French, in full or abbreviated (`mar`,
   `sept`, `janv`, `févr`). Upper and lower case and accents do not matter, since text recognition
   often loses them: `DÉCEMBRE`, `Decembre` and `Aout` all work. Capture names with `\p{L}+`.
-  One limit: a name written with decomposed accents (Unicode NFD, a plain letter followed by a
-  separate accent mark, which looks identical on screen) is not recognised.
 - `day`: a number. With `date = "end_of_month"` it is not needed, and ignored if present.
 
 A rule must have these groups, or it is rejected when the file is loaded.
