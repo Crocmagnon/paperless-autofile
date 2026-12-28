@@ -1,0 +1,28 @@
+# A bank statement whose file name carries its date:
+#
+#   STATEMENT_00012345_20260331.pdf
+
+# The tag added to every document this program files. Create it in Paperless first.
+auto_tag = "auto-filed"
+
+[[rule]]
+# Your name for this rule. It appears in the logs, so keep private things out of it.
+name = "example-bank-statement"
+
+# Matched against the original file name. Single quotes keep the backslashes as they are.
+#   ^ and $     start and end of the file name
+#   \d+         one or more digits (the account number, which we do not need)
+#   (?P<year>…) a named group: what it matches is called "year"
+#   \.          a real dot
+filename = '^STATEMENT_\d+_(?P<year>\d{4})(?P<month>\d{2})(?P<day>\d{2})\.pdf$'
+
+# Also required in the text of the document. All the lines must be found.
+content = ['Example Bank', 'Checking account']
+
+# These names must already exist in Paperless, written exactly like this.
+correspondent = "Example Bank"
+document_type = "Statement"
+tags = ["bank"]
+
+# {period} is the year and month of the date, for example 2026-03.
+title = "Checking account {period}"

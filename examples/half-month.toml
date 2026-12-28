@@ -1,0 +1,26 @@
+# A supplier who invoices twice a month, so the title must say which half:
+#
+#   Acme Cleaning
+#   Invoice
+#   Issued on 17/03/2026
+#   Services from 01/03/2026 to 15/03/2026
+
+auto_tag = "auto-filed"
+
+[[rule]]
+name = "acme-cleaning-invoice"
+
+# The first line gives the date of the document. The second one gives nothing to the date: its
+# groups have names of our own (from, to, service_month, service_year), used in the title.
+content = [
+  'Acme Cleaning',
+  'Issued on (?P<day>\d{2})/(?P<month>\d{2})/(?P<year>\d{4})',
+  'from (?P<from>\d{2})/\d{2}/\d{4} to (?P<to>\d{2})/(?P<service_month>\d{2})/(?P<service_year>\d{4})',
+]
+
+correspondent = "Acme Cleaning"
+document_type = "Invoice"
+tags = ["home"]
+
+# For example "Cleaning invoice 2026-03 (01-15)".
+title = "Cleaning invoice {service_year}-{service_month} ({from}-{to})"

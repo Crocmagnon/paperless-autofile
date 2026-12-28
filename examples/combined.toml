@@ -1,0 +1,91 @@
+# Several rules in one file: the four other examples together.
+#
+# A document is filed only when exactly one rule matches it.
+
+# Required: the tag added to every document this program files.
+auto_tag = "auto-filed"
+
+# Optional (120 if absent): a date further than this from the day the document was added to
+# Paperless is not believed, and the document stays in the inbox.
+max_age_days = 90
+
+[[rule]]
+# Your name for this rule. It appears in the logs, so keep private things out of it.
+name = "example-bank-statement"
+
+# Matched against the original file name. Single quotes keep the backslashes as they are.
+#   ^ and $     start and end of the file name
+#   \d+         one or more digits (the account number, which we do not need)
+#   (?P<year>…) a named group: what it matches is called "year"
+#   \.          a real dot
+filename = '^STATEMENT_\d+_(?P<year>\d{4})(?P<month>\d{2})(?P<day>\d{2})\.pdf$'
+
+# Also required in the text of the document. All the lines must be found.
+content = ['Example Bank', 'Checking account']
+
+# These names must already exist in Paperless, written exactly like this.
+correspondent = "Example Bank"
+document_type = "Statement"
+tags = ["bank"]
+
+# {period} is the year and month of the date, for example 2026-03.
+title = "Checking account {period}"
+
+[[rule]]
+name = "acme-payslip"
+
+# No file name here: the text is enough.
+#   (?i)    ignore upper and lower case
+#   \s+     spaces (scans often put several)
+#   \p{L}+  one or more letters, accented ones included
+# Months can be written in English or French, in full or abbreviated: "August", "Aug",
+# "août", "AOUT".
+content = [
+  '(?i)Acme Corp',
+  '(?i)Pay\s+period:\s+(?P<month>\p{L}+)\.?\s+(?P<year>\d{4})',
+]
+
+correspondent = "Acme Corp"
+document_type = "Payslip"
+tags = ["work"]
+title = "Payslip Acme Corp {period}"
+
+# There is no day on the payslip: take the last day of the month.
+date = "end_of_month"
+
+[[rule]]
+name = "example-energy-invoice"
+
+# The date is written day/month/year.
+content = [
+  'Example Energy',
+  'Electricity invoice',
+  'Invoice date:\s*(?P<day>\d{2})/(?P<month>\d{2})/(?P<year>\d{4})',
+]
+
+correspondent = "Example Energy"
+document_type = "Invoice"
+tags = ["home", "energy"]
+title = "Electricity invoice {period}"
+
+# The invoice bills the month before the one it is issued in: {period} goes one month back.
+# The date of the document stays the invoice date.
+period_shift = -1
+
+[[rule]]
+name = "acme-cleaning-invoice"
+
+# The first line gives the date of the document. The second one gives nothing to the date: its
+# groups have names of our own (from, to, service_month, service_year), used in the title.
+content = [
+  'Acme Cleaning',
+  'Issued on (?P<day>\d{2})/(?P<month>\d{2})/(?P<year>\d{4})',
+  'from (?P<from>\d{2})/\d{2}/\d{4} to (?P<to>\d{2})/(?P<service_month>\d{2})/(?P<service_year>\d{4})',
+]
+
+correspondent = "Acme Cleaning"
+document_type = "Invoice"
+tags = ["home"]
+
+# For example "Cleaning invoice 2026-03 (01-15)".
+title = "Cleaning invoice {service_year}-{service_month} ({from}-{to})"

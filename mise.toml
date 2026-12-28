@@ -1,0 +1,21 @@
+[settings]
+# Go comes from go.mod (single source of truth), not from this file.
+idiomatic_version_file_enable_tools = ["go"]
+
+[env]
+GOTOOLCHAIN = "local"
+
+[tools]
+golangci-lint = "2.16.0"
+
+[tasks.build]
+description = "Build all packages"
+run = "go build ./..."
+
+[tasks.test]
+description = "Run the tests"
+run = "go test ./..."
+
+[tasks.lint]
+description = "Run go vet and golangci-lint"
+run = ["go vet ./...", "golangci-lint run"]
