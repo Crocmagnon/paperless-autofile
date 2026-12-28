@@ -117,7 +117,8 @@ inbox: 3 documents, 1 would be filed, 0 refused, 2 not recognised
 ```
 
 **5. Prove the rule on your archive.** `check` replays your rules on the documents already out of
-the inbox, and shows where they disagree. It writes nothing.
+the inbox, and shows where they disagree. It writes nothing, and ignores both the marker tag and the
+`max_age_days` limit.
 
 ```sh
 paperless-autofile check
@@ -171,11 +172,12 @@ Description=File recurring Paperless documents
 [Service]
 Type=oneshot
 DynamicUser=yes
-# The token file can stay readable by root only: the service gets its own copy.
+# Both files can stay readable by root only: the service gets its own copies.
 LoadCredential=token:/etc/paperless-autofile/token
+LoadCredential=rules.toml:/etc/paperless-autofile/rules.toml
 Environment=PAPERLESS_URL=http://127.0.0.1:8000
 Environment=PAPERLESS_TOKEN_FILE=%d/token
-ExecStart=/usr/local/bin/paperless-autofile run -rules /etc/paperless-autofile/rules.toml
+ExecStart=/usr/local/bin/paperless-autofile run -rules %d/rules.toml
 ```
 
 and `/etc/systemd/system/paperless-autofile.timer`:
