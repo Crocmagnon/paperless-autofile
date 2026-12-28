@@ -53,19 +53,21 @@ You do not need to know TOML or regular expressions beforehand:
 On each `run` it reads the documents in the inbox. When exactly one rule matches a document, it
 writes the date, title, correspondent, document type and tags in a single request. The tags become
 those of the rule plus your marker tag (`auto-filed` here): the inbox tag and any other tag the
-document had are gone.
+document had are gone. Just before writing, it reads the document again, and leaves it aside if it
+changed or left the inbox since the run started.
 
 It leaves a document untouched when:
 
 - no rule matches it, or several do;
 - the captured date does not exist (31 February) or cannot be read;
-- the title needs a value that was not found;
+- the title needs a value that was not found, or would be longer than 128 characters;
 - the date is more than 120 days away from the day the document was added (configurable), which
   usually means a rule picked up the wrong date.
 
 It never creates a correspondent, type or tag, never changes owners or permissions, never deletes a
 document, and only ever writes to documents that are in the inbox. If a name in your rules does not
-exist in Paperless, it stops before writing anything.
+exist in Paperless, or if the server lists a document without an inbox tag as part of the inbox, it
+stops before writing anything.
 
 A rule is only as good as what you put in it: every document it files carries your marker tag, so
 you can review them.
@@ -143,7 +145,7 @@ paperless-autofile run
 
 ```text
 document 812: rule "example-bank-statement": filed
-inbox: 3 documents, 1 filed, 0 refused, 0 failed, 2 not recognised
+inbox: 3 documents, 1 filed, 0 refused, 0 left aside, 0 failed, 2 not recognised
 ```
 
 ## Commands
@@ -155,9 +157,9 @@ paperless-autofile check [-rules rules.toml]
 
 | Exit code | Meaning                                                               |
 | --------- | --------------------------------------------------------------------- |
-| 0         | Fine. A refused or unrecognised document is not an error for `run`.   |
+| 0         | Fine. A document refused, left aside or not recognised is no error.   |
 | 1         | A request to Paperless failed, or `check` found something to look at. |
-| 2         | Bad rules file, environment or command line. Nothing was written.     |
+| 2         | Bad rules file, names, environment, command line or inbox list. Nothing was written. |
 
 ## Run it on a timer
 
@@ -211,7 +213,8 @@ fix it by hand: it is out of the inbox, so it will not be touched again. Then fi
 ## What ends up in the logs
 
 The output of `run` holds only document ids, rule names, reasons, counts and, when a request fails,
-its method, path and status, so you can ship it to a log service. Choose rule names accordingly.
+its method, path, status or kind of network error and the names of the fields Paperless complained
+about, so you can ship it to a log service. Choose rule names accordingly.
 
 `run -dry-run` and `check` are meant for your terminal: they print titles, correspondents, types
 and tags.

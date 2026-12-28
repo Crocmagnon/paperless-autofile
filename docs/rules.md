@@ -206,7 +206,7 @@ Two habits make rules sturdy on scanned text:
 | `correspondent` | yes      | Name of an existing correspondent.                                |
 | `document_type` | yes      | Name of an existing document type.                                |
 | `tags`          | no       | Names of existing tags, none of them an inbox tag or nested under one. Parent tags are added too. |
-| `title`         | yes      | The title, with placeholders. Paperless limits titles to 128 characters. |
+| `title`         | yes      | The title, with placeholders. 128 characters at most once filled in. |
 | `date`          | no       | `"end_of_month"`: the date is the last day of the captured month.  |
 | `period_shift`  | no (0)   | Months added to `{period}`; `-1` for the month before.            |
 
@@ -221,9 +221,13 @@ the `content` expressions:
 - `month`: a number (`3` or `03`), or its name in English or French, in full or abbreviated (`mar`,
   `sept`, `janv`, `févr`). Upper and lower case and accents do not matter, since text recognition
   often loses them: `DÉCEMBRE`, `Decembre` and `Aout` all work. Capture names with `\p{L}+`.
+  One limit: a name written with decomposed accents (Unicode NFD, a plain letter followed by a
+  separate accent mark, which looks identical on screen) is not recognised.
 - `day`: a number. With `date = "end_of_month"` it is not needed, and ignored if present.
 
 A rule must have these groups, or it is rejected when the file is loaded.
+
+**A group cannot be named `period`**, since `{period}` comes from the date.
 
 **A group name may appear only once in a rule.** Having `(?P<year>…)` both in `filename` and in a
 `content` expression is an error: choose which one you trust.
@@ -244,6 +248,10 @@ Any group name of yours works, whether it comes from `filename` or `content`. `{
 and `{day}` describe the final date, so they read `2026` and `03` even if the document says `26` and
 `March`.
 
+A placeholder name is made of letters `a` to `z`, digits and `_`. Braces are only allowed around
+such a name: `{ period }`, `{contract-number}` or a forgotten `}` are errors when the file is
+loaded.
+
 `period_shift` shifts the month, not the date: one month before 31 March is February.
 
 ## How a document is matched
@@ -251,9 +259,11 @@ and `{day}` describe the final date, so they read `2026` and `03` even if the do
 1. A rule matches when its `filename` and every one of its `content` expressions are found.
 2. If no rule matches, the document is left alone. If two or more do, it is left alone too: make
    the rules more precise.
-3. The date and title are built. An impossible date, or a title group that did not take part in the
-   match, leaves the document alone.
+3. The date and title are built. An impossible date, a title group that did not take part in the
+   match, or a title longer than 128 characters leaves the document alone.
 4. `run` also leaves it alone if the date is further than `max_age_days` from the day it was added.
+5. Just before writing, `run` reads the document again. If it was deleted, left the inbox or changed
+   in the meantime, it is left aside: the next run looks at it again if it is still in the inbox.
 
 ## Recipes
 
@@ -301,8 +311,8 @@ title = "Invoice {period}, contract {contract}"
 
 ## Why was my document not filed?
 
-`run -dry-run` tells you about every document that at least one rule matches. Look for its id (the
-number at the end of its address in Paperless).
+`run -dry-run` tells you about every document that at least one rule matches. Look for its id, the
+number in its address in Paperless: 812 in `/documents/812/details`.
 
 **It is listed as `refused`:**
 
@@ -311,6 +321,7 @@ number at the end of its address in Paperless).
 | `several rules match`                           | The line names them. Make one of them stricter.  |
 | `no valid date in the captured groups`          | A group captured the wrong thing, or an optional group captured nothing. |
 | `the title uses a group that did not match`     | The group is optional, or captured only spaces.  |
+| `the title is longer than 128 characters`       | A group captured too much, often with `.*`.      |
 | `date too far from the date added`              | Usually the wrong date of the page was captured. For an old document you upload now, file it by hand or raise `max_age_days` for one run. |
 
 **It is not listed:** no rule matched it.
@@ -324,8 +335,16 @@ number at the end of its address in Paperless).
   document disappear is the culprit.
 - A special character such as `(` or `.` needs a backslash to mean itself.
 
-**It says `failed`:** Paperless refused the change. The line gives the status and the names of the
-fields it complained about. A status of 403 means the account may not change this document.
+**It says `left aside`:** someone, or something, changed the document between the moment `run` listed
+the inbox and the moment it was about to write. Nothing was written and there is nothing to fix.
 
-**The program stops before doing anything:** the message names the rule and the field. A name that
-does not exist in Paperless, or exists twice, has to be fixed first.
+**It says `failed`:** reading or changing the document did not work. When Paperless answered, the
+line gives the status and the names of the fields it complained about; 403 means the account may not
+change this document. Otherwise it gives one of `timed out`, `connection refused`, `host not found`,
+`cancelled`, `network or protocol error` or `invalid response`.
+
+**The program stops before doing anything:** for a problem in the rules, the message names the rule
+and the field. A name that does not exist in Paperless, or exists twice, has to be fixed first.
+
+`document 812 is listed in the inbox but has no inbox tag` means the server did not filter the list as
+asked, or the account cannot see one of your inbox tags.
