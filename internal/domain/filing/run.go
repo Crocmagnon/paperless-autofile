@@ -2,7 +2,9 @@ package filing
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"time"
 )
@@ -72,12 +74,34 @@ func Run(ctx context.Context, c Config, store Store, dryRun bool) (RunReport, er
 			if dryRun {
 				result.Changes = res.changes(doc, u, nil)
 			} else {
-				result.Err = store.Update(ctx, doc.ID, u)
+				result.Reason, result.Err = write(ctx, store, doc, u)
 			}
 		}
 		report.Results = append(report.Results, result)
 	}
 	return report, nil
+}
+
+// write reads the document again just before updating it, so that a change made since the list
+// was read is not overwritten.
+func write(ctx context.Context, store Store, listed Document, u Update) (Reason, error) {
+	current, err := store.Document(ctx, listed.ID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return ChangedSinceListed, nil
+	case err != nil:
+		return "", err
+	case !same(listed, current):
+		return ChangedSinceListed, nil
+	}
+	return "", store.Update(ctx, listed.ID, u)
+}
+
+// same compares every field: not every change in Paperless updates the modification time. A
+// document that lost its inbox tag differs by its tags.
+func same(a, b Document) bool {
+	a.Tags, b.Tags = sortedSet(a.Tags), sortedSet(b.Tags)
+	return reflect.DeepEqual(a, b)
 }
 
 func (c Config) load(ctx context.Context, store Store, inbox bool) (resolved, []Document, error) {

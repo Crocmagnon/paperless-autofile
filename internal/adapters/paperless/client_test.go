@@ -3,6 +3,7 @@ package paperless
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -198,6 +199,32 @@ func TestUnexpectedSuccessIsAnError(t *testing.T) {
 		err := c.Update(context.Background(), 12, filing.Update{})
 		if err == nil || !strings.HasPrefix(err.Error(), "PATCH /api/documents/12/: invalid response") {
 			t.Errorf("update %q: %v", body, err)
+		}
+	}
+}
+
+func TestDocumentReadsOne(t *testing.T) {
+	status, body := http.StatusOK, strings.Replace(doc("12"), `"id"`, `"modified":"2026-04-21T08:00:00Z","id"`, 1)
+	c := server(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.String() != "/api/documents/12/" {
+			t.Errorf("%s %s", r.Method, r.URL)
+		}
+		w.WriteHeader(status)
+		_, _ = fmt.Fprint(w, body)
+	})
+	d, err := c.Document(context.Background(), 12)
+	if err != nil || d.ID != 12 || d.FileName != "a.pdf" || d.Modified != "2026-04-21T08:00:00Z" {
+		t.Errorf("got %+v, %v", d, err)
+	}
+	status = http.StatusNotFound
+	if _, err := c.Document(context.Background(), 12); !errors.Is(err, filing.ErrNotFound) {
+		t.Errorf("404: %v", err)
+	}
+	for _, bad := range []string{`{}`, `null`, ``, doc("13")} {
+		status, body = http.StatusOK, bad
+		_, err := c.Document(context.Background(), 12)
+		if err == nil || errors.Is(err, filing.ErrNotFound) || !strings.HasPrefix(err.Error(), "GET /api/documents/12/: ") {
+			t.Errorf("%q: %v", bad, err)
 		}
 	}
 }

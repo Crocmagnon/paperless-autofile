@@ -13,6 +13,25 @@ type fakeStore struct {
 	filed   []Document
 	updates map[int]Update
 	fail    map[int]error
+	// What reading a single document answers, when it differs from the inbox list.
+	change    map[int]func(*Document)
+	readError map[int]error
+}
+
+func (s *fakeStore) Document(_ context.Context, id int) (Document, error) {
+	if err := s.readError[id]; err != nil {
+		return Document{}, err
+	}
+	for _, d := range s.inbox {
+		if d.ID == id {
+			d.Tags = slices.Clone(d.Tags)
+			if change := s.change[id]; change != nil {
+				change(&d)
+			}
+			return d, nil
+		}
+	}
+	return Document{}, ErrNotFound
 }
 
 func (s *fakeStore) Catalog(context.Context) (Catalog, error) { return s.catalog, nil }
@@ -55,6 +74,9 @@ func store() *fakeStore {
 		},
 		updates: map[int]Update{},
 		fail:    map[int]error{},
+
+		change:    map[int]func(*Document){},
+		readError: map[int]error{},
 	}
 }
 
@@ -257,5 +279,55 @@ func TestRunStopsWhenTheInboxFilterIsIgnored(t *testing.T) {
 		if len(s.updates) != 0 {
 			t.Errorf("dry run %v: wrote %+v", dryRun, s.updates)
 		}
+	}
+}
+
+func TestRunLeavesAsideWhatChangedSinceTheList(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(*Document)
+		err    error
+		filed  bool
+	}{
+		"gone":          {err: ErrNotFound},
+		"left inbox":    {change: func(d *Document) { d.Tags = []int{manualTag} }},
+		"title":         {change: func(d *Document) { d.Title = "mine" }},
+		"tags":          {change: func(d *Document) { d.Tags = []int{inboxTag} }},
+		"date":          {change: func(d *Document) { d.Created = day("2026-04-01") }},
+		"correspondent": {change: func(d *Document) { d.Correspondent = 8 }},
+		"type":          {change: func(d *Document) { d.DocumentType = 9 }},
+		"content":       {change: func(d *Document) { d.Content += " again" }},
+		"modified":      {change: func(d *Document) { d.Modified = "later" }},
+		"tag order":     {change: func(d *Document) { slices.Reverse(d.Tags) }, filed: true},
+	} {
+		s := store()
+		s.inbox = []Document{inboxDoc(1, "STATEMENT_20260415.pdf", "2026-04-20")}
+		s.change[1], s.readError[1] = tc.change, tc.err
+		r, err := Run(context.Background(), config(t, spec()), s, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := ChangedSinceListed
+		if tc.filed {
+			want = ""
+		}
+		if r.Failed() || r.Results[0].Reason != want || (len(s.updates) == 1) != tc.filed {
+			t.Errorf("%s: got %+v, updates %+v", name, r.Results, s.updates)
+		}
+	}
+}
+
+func TestRunRereadFailureDoesNotStopTheOthers(t *testing.T) {
+	s := store()
+	s.inbox = []Document{
+		inboxDoc(1, "STATEMENT_20260415.pdf", "2026-04-20"),
+		inboxDoc(2, "STATEMENT_20260415.pdf", "2026-04-20"),
+	}
+	s.readError[1] = errors.New("boom")
+	r, err := Run(context.Background(), config(t, spec()), s, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.Failed() || r.Results[0].Err == nil || len(s.updates) != 1 {
+		t.Errorf("got %+v, updates %+v", r.Results, s.updates)
 	}
 }

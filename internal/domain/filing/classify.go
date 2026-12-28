@@ -16,6 +16,8 @@ const (
 	InvalidDate       Reason = "no valid date in the captured groups"
 	MissingTitleValue Reason = "the title uses a group that did not match"
 	TooFarFromAdded   Reason = "date too far from the date added"
+	// ChangedSinceListed is only met while filing: someone else got there first.
+	ChangedSinceListed Reason = "changed or left the inbox during the run"
 )
 
 // Outcome is what the rules say about a document. No rule in Rules means it is not recognised.

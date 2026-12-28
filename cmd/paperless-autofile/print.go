@@ -16,10 +16,13 @@ func printRun(w io.Writer, r filing.RunReport, dryRun bool) int {
 	if dryRun {
 		verb = "would be filed"
 	}
-	var filed, refused, failed int
+	var filed, refused, leftAside, failed int
 	for _, res := range r.Results {
 		outcome := verb
 		switch {
+		case res.Reason == filing.ChangedSinceListed:
+			leftAside++
+			outcome = "left aside: " + string(res.Reason)
 		case res.Reason != "":
 			refused++
 			outcome = "refused: " + string(res.Reason)
@@ -34,12 +37,12 @@ func printRun(w io.Writer, r filing.RunReport, dryRun bool) int {
 			printChange(printf, c)
 		}
 	}
-	failures := ""
+	writing := "" // what can only happen when writing
 	if !dryRun {
-		failures = fmt.Sprintf(" %d failed,", failed)
+		writing = fmt.Sprintf(" %d left aside, %d failed,", leftAside, failed)
 	}
 	printf("inbox: %d documents, %d %s, %d refused,%s %d not recognised\n",
-		r.Inbox, filed, verb, refused, failures, r.NotRecognised)
+		r.Inbox, filed, verb, refused, writing, r.NotRecognised)
 	if r.Failed() {
 		return exitFailed
 	}

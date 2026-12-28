@@ -101,6 +101,7 @@ type document struct {
 	Correspondent int             `json:"correspondent"`
 	DocumentType  int             `json:"document_type"`
 	Tags          []int           `json:"tags"`
+	Modified      string          `json:"modified"`
 }
 
 func (c *Client) Documents(ctx context.Context, inbox bool) ([]filing.Document, error) {
@@ -132,6 +133,7 @@ func (c *Client) Documents(ctx context.Context, inbox bool) ([]filing.Document, 
 func (d document) toDomain() (filing.Document, error) {
 	doc := filing.Document{
 		ID: d.ID, Title: d.Title, Correspondent: d.Correspondent, DocumentType: d.DocumentType, Tags: d.Tags,
+		Modified: d.Modified,
 	}
 	for _, f := range []struct {
 		name string
@@ -157,6 +159,27 @@ func (d document) toDomain() (filing.Document, error) {
 	day, _, _ := strings.Cut(d.Added, "T")
 	if doc.Added, err = time.Parse(time.DateOnly, day); err != nil {
 		return doc, errors.New("invalid response: added is not a timestamp")
+	}
+	return doc, nil
+}
+
+func (c *Client) Document(ctx context.Context, id int) (filing.Document, error) {
+	path := documentPath(id)
+	body, err := c.do(ctx, http.MethodGet, path, nil, nil)
+	var status *statusError
+	if errors.As(err, &status) && status.code == http.StatusNotFound {
+		return filing.Document{}, fmt.Errorf("GET %s: %w", path, filing.ErrNotFound)
+	}
+	if err != nil {
+		return filing.Document{}, err
+	}
+	var d document
+	if json.Unmarshal(body, &d) != nil || d.ID != id {
+		return filing.Document{}, fmt.Errorf("GET %s: invalid response: not the document", path)
+	}
+	doc, err := d.toDomain()
+	if err != nil {
+		return filing.Document{}, fmt.Errorf("GET %s: %w", path, err)
 	}
 	return doc, nil
 }
@@ -248,17 +271,28 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		return fail(err)
 	}
 	if resp.StatusCode/100 != 2 {
-		return fail(statusError(resp.StatusCode, answer))
+		return fail(newStatusError(resp.StatusCode, answer))
 	}
 	return answer, nil
 }
 
 // statusError keeps only the keys of an error object: the values may quote the request.
-func statusError(status int, body []byte) error {
+type statusError struct {
+	code int
+	keys []string
+}
+
+func newStatusError(code int, body []byte) *statusError {
 	var object map[string]json.RawMessage
-	if json.Unmarshal(body, &object) != nil || len(object) == 0 {
-		return fmt.Errorf("status %d", status)
+	if json.Unmarshal(body, &object) != nil {
+		return &statusError{code: code}
 	}
-	keys := slices.Sorted(maps.Keys(object))
-	return fmt.Errorf("status %d (keys: %s)", status, strings.Join(keys, ", "))
+	return &statusError{code: code, keys: slices.Sorted(maps.Keys(object))}
+}
+
+func (e *statusError) Error() string {
+	if len(e.keys) == 0 {
+		return fmt.Sprintf("status %d", e.code)
+	}
+	return fmt.Sprintf("status %d (keys: %s)", e.code, strings.Join(e.keys, ", "))
 }

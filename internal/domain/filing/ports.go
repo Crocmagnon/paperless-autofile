@@ -2,6 +2,7 @@ package filing
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -17,7 +18,11 @@ type Document struct {
 	Correspondent int
 	DocumentType  int
 	Tags          []int
+	Modified      string // when it last changed, as the server writes it
 }
+
+// ErrNotFound is a document that no longer exists.
+var ErrNotFound = errors.New("document not found")
 
 type Object struct {
 	ID   int
@@ -51,5 +56,7 @@ type Store interface {
 	Catalog(ctx context.Context) (Catalog, error)
 	// Documents returns all the documents in the inbox, or all those outside it.
 	Documents(ctx context.Context, inbox bool) ([]Document, error)
+	// Document returns one document as it is now, or ErrNotFound.
+	Document(ctx context.Context, id int) (Document, error)
 	Update(ctx context.Context, id int, u Update) error
 }

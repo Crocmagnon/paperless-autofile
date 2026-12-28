@@ -29,6 +29,7 @@ type fakePaperless struct {
 	inbox, filed []string
 	patchStatus  map[string]int
 	patched      []string
+	gone         map[string]bool
 }
 
 func document(id int, file, title string) string {
@@ -50,6 +51,14 @@ func (p *fakePaperless) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		p.patched = append(p.patched, r.URL.Path+" "+string(body))
 		_, _ = fmt.Fprintf(w, `{"id":%s}`, strings.Split(r.URL.Path, "/")[3])
+	case strings.HasPrefix(r.URL.Path, "/api/documents/") && r.URL.Path != "/api/documents/":
+		for _, d := range p.inbox {
+			if !p.gone[r.URL.Path] && strings.HasPrefix(d, `{"id":`+strings.Split(r.URL.Path, "/")[3]+`,`) {
+				_, _ = fmt.Fprint(w, d)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusNotFound)
 	case r.URL.Path == "/api/correspondents/":
 		reply(`{"id":3,"name":"Example Bank"}`)
 	case r.URL.Path == "/api/document_types/":
@@ -101,7 +110,7 @@ func TestRunLogsOnlyIDsRulesReasonsAndCounts(t *testing.T) {
 	want := `document 10: rule "statement": failed: PATCH /api/documents/10/: status 400 (keys: title)
 document 12: rule "statement": refused: no valid date in the captured groups
 document 13: rule "statement": filed
-inbox: 4 documents, 1 filed, 1 refused, 1 failed, 1 not recognised
+inbox: 4 documents, 1 filed, 1 refused, 0 left aside, 1 failed, 1 not recognised
 `
 	if code != 1 || stdout != want || stderr != "" {
 		t.Errorf("code %d\n%s%s", code, stdout, stderr)
@@ -209,5 +218,18 @@ func TestIgnoredInboxFilterExits2(t *testing.T) {
 		if code != 2 || stdout != "" || len(p.patched) != 0 || !strings.Contains(stderr, "document 14") {
 			t.Errorf("%v: code %d\n%s%s", args, code, stdout, stderr)
 		}
+	}
+}
+
+func TestRunLeavesAsideADeletedDocument(t *testing.T) {
+	p := inbox()
+	p.inbox = p.inbox[3:]
+	p.gone = map[string]bool{"/api/documents/13/": true}
+	code, stdout, stderr := execute(t, p, rules, "run")
+	want := `document 13: rule "statement": left aside: changed or left the inbox during the run
+inbox: 1 documents, 0 filed, 0 refused, 1 left aside, 0 failed, 0 not recognised
+`
+	if code != 0 || stdout != want || stderr != "" || len(p.patched) != 0 {
+		t.Errorf("code %d\n%s%s", code, stdout, stderr)
 	}
 }
