@@ -49,6 +49,7 @@ func (p *fakePaperless) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		body, _ := io.ReadAll(r.Body)
 		p.patched = append(p.patched, r.URL.Path+" "+string(body))
+		_, _ = fmt.Fprintf(w, `{"id":%s}`, strings.Split(r.URL.Path, "/")[3])
 	case r.URL.Path == "/api/correspondents/":
 		reply(`{"id":3,"name":"Example Bank"}`)
 	case r.URL.Path == "/api/document_types/":

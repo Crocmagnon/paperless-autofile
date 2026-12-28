@@ -123,7 +123,7 @@ func TestUpdateSendsOnlyTheFiledFields(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 		}
-		_, _ = fmt.Fprint(w, `{}`)
+		_, _ = fmt.Fprint(w, `{"id":12}`)
 	})
 	err := c.Update(context.Background(), 12, filing.Update{
 		Created: time.Date(2026, 4, 15, 0, 0, 0, 0, time.UTC), Correspondent: 5, DocumentType: 6, Title: "T", Tags: []int{1},
@@ -185,6 +185,19 @@ func TestNewRejectsBadURLs(t *testing.T) {
 	for _, u := range []string{"", "paperless.invalid", "ftp://paperless.invalid", "http://", "http://[::1"} {
 		if _, err := New(u, token, &http.Client{}); err == nil {
 			t.Errorf("%q accepted", u)
+		}
+	}
+}
+
+func TestUnexpectedSuccessIsAnError(t *testing.T) {
+	for _, body := range []string{``, `{}`, `null`, `[]`, `{"next":null}`, `{"results":null}`, `{"id":99}`, `{"id":"12"}`} {
+		c := server(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprint(w, body) })
+		if _, err := c.Documents(context.Background(), true); err == nil {
+			t.Errorf("list %q: no error", body)
+		}
+		err := c.Update(context.Background(), 12, filing.Update{})
+		if err == nil || !strings.HasPrefix(err.Error(), "PATCH /api/documents/12/: invalid response") {
+			t.Errorf("update %q: %v", body, err)
 		}
 	}
 }

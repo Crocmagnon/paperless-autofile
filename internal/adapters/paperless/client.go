@@ -173,9 +173,22 @@ func (c *Client) Update(ctx context.Context, id int, u filing.Update) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.do(ctx, http.MethodPatch, "/api/documents/"+strconv.Itoa(id)+"/", nil, body)
-	return err
+	path := documentPath(id)
+	answer, err := c.do(ctx, http.MethodPatch, path, nil, body)
+	if err != nil {
+		return err
+	}
+	// Anything but the document itself means the change may not have been made.
+	var written struct {
+		ID int `json:"id"`
+	}
+	if json.Unmarshal(answer, &written) != nil || written.ID != id {
+		return fmt.Errorf("PATCH %s: invalid response: not the document", path)
+	}
+	return nil
 }
+
+func documentPath(id int) string { return "/api/documents/" + strconv.Itoa(id) + "/" }
 
 // list reads all the pages of a list. It counts the pages itself rather than following the next
 // link, whose host and scheme are what the server believes them to be.
@@ -190,12 +203,12 @@ func list[T any](ctx context.Context, c *Client, path string, query url.Values) 
 		}
 		var p struct {
 			Next    *string `json:"next"`
-			Results []T     `json:"results"`
+			Results *[]T    `json:"results"` // nil when absent, unlike an empty list
 		}
-		if err := json.Unmarshal(body, &p); err != nil {
+		if err := json.Unmarshal(body, &p); err != nil || p.Results == nil {
 			return nil, fmt.Errorf("GET %s: invalid response", path)
 		}
-		all = append(all, p.Results...)
+		all = append(all, *p.Results...)
 		if p.Next == nil {
 			return all, nil
 		}
