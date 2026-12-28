@@ -199,3 +199,14 @@ func TestEnvironment(t *testing.T) {
 		}
 	}
 }
+
+func TestIgnoredInboxFilterExits2(t *testing.T) {
+	for _, args := range [][]string{{"run"}, {"run", "-dry-run"}} {
+		p := inbox()
+		p.inbox = append(p.inbox, strings.Replace(document(14, "other.pdf", "x"), `"tags":[1]`, `"tags":[2]`, 1))
+		code, stdout, stderr := execute(t, p, rules, args...)
+		if code != 2 || stdout != "" || len(p.patched) != 0 || !strings.Contains(stderr, "document 14") {
+			t.Errorf("%v: code %d\n%s%s", args, code, stdout, stderr)
+		}
+	}
+}

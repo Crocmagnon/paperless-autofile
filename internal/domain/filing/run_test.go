@@ -244,3 +244,18 @@ func TestCheck(t *testing.T) {
 		t.Errorf("summary %+v", r.Summary)
 	}
 }
+
+func TestRunStopsWhenTheInboxFilterIsIgnored(t *testing.T) {
+	for _, dryRun := range []bool{false, true} {
+		s := store()
+		filed := inboxDoc(2, "STATEMENT_20260415.pdf", "2026-04-20")
+		filed.Tags = []int{manualTag}
+		s.inbox = []Document{inboxDoc(1, "STATEMENT_20260415.pdf", "2026-04-20"), filed}
+		if _, err := Run(context.Background(), config(t, spec()), s, dryRun); err == nil {
+			t.Errorf("dry run %v: no error", dryRun)
+		}
+		if len(s.updates) != 0 {
+			t.Errorf("dry run %v: wrote %+v", dryRun, s.updates)
+		}
+	}
+}

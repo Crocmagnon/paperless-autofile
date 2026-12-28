@@ -108,6 +108,10 @@ func sortedSet(ids []int) []int {
 	return slices.Compact(ids)
 }
 
+func (r resolved) inInbox(doc Document) bool {
+	return slices.ContainsFunc(r.catalog.Tags, func(t Tag) bool { return t.Inbox && slices.Contains(doc.Tags, t.ID) })
+}
+
 func nameOf(objects []Object, id int) string {
 	for _, o := range objects {
 		if o.ID == id {

@@ -2,6 +2,7 @@ package filing
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 )
@@ -28,12 +29,25 @@ func (r RunReport) Failed() bool {
 	return slices.ContainsFunc(r.Results, func(res Result) bool { return res.Err != nil })
 }
 
+// NotInInboxError is a document listed as part of the inbox that carries no inbox tag.
+type NotInInboxError struct{ ID int }
+
+func (e *NotInInboxError) Error() string {
+	return fmt.Sprintf("document %d is listed in the inbox but has no inbox tag: nothing was written", e.ID)
+}
+
 // Run files the recognised documents of the inbox. An error means nothing was written; the
 // failures on single documents are in the report.
 func Run(ctx context.Context, c Config, store Store, dryRun bool) (RunReport, error) {
 	res, docs, err := c.load(ctx, store, true)
 	if err != nil {
 		return RunReport{}, err
+	}
+	// A server that ignored the inbox filter would have us rewrite documents already filed.
+	for _, doc := range docs {
+		if !res.inInbox(doc) {
+			return RunReport{}, &NotInInboxError{ID: doc.ID}
+		}
 	}
 	report := RunReport{Inbox: len(docs)}
 	for _, doc := range docs {

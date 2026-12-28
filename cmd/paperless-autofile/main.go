@@ -90,8 +90,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		}
 	}
 	var name *filing.NameError
+	var notInInbox *filing.NotInInboxError
 	switch {
-	case errors.As(err, &name):
+	case errors.As(err, &name), errors.As(err, &notInInbox):
 		return fail(exitUsage, err)
 	case err != nil:
 		return fail(exitFailed, err)
