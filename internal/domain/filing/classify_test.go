@@ -285,3 +285,18 @@ func TestGroupNamedPeriod(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestTitleTooLong(t *testing.T) {
+	s := spec()
+	s.Content = []string{`Label (?P<label>.*)`}
+	s.Title = "{label}"
+	c := config(t, s)
+	for n, refused := range map[int]bool{128: false, 129: true} {
+		doc := statement("STATEMENT_20260415.pdf")
+		doc.Content = "Label " + strings.Repeat("é", n) // characters, not bytes
+		got := c.Classify(doc)
+		if (got.Reason == "the title is longer than 128 characters") != refused || (got.Title == "") != refused {
+			t.Errorf("%d: got %q %q", n, got.Reason, got.Title)
+		}
+	}
+}

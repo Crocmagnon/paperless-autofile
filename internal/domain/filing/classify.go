@@ -6,7 +6,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
+
+// The length Paperless-ngx accepts for a title, in characters.
+const maxTitleLength = 128
 
 // Reason says why a document that matched is not filed. It is safe to log.
 type Reason string
@@ -16,6 +20,7 @@ const (
 	InvalidDate       Reason = "no valid date in the captured groups"
 	MissingTitleValue Reason = "the title uses a group that did not match"
 	TooFarFromAdded   Reason = "date too far from the date added"
+	TitleTooLong      Reason = "the title is longer than 128 characters"
 	// ChangedSinceListed is only met while filing: someone else got there first.
 	ChangedSinceListed Reason = "changed or left the inbox during the run"
 )
@@ -110,6 +115,9 @@ func (r Rule) apply(groups map[string]string) (time.Time, string, Reason) {
 	})
 	if missing {
 		return time.Time{}, "", MissingTitleValue
+	}
+	if utf8.RuneCountInString(title) > maxTitleLength {
+		return time.Time{}, "", TitleTooLong
 	}
 	return date, title, ""
 }
