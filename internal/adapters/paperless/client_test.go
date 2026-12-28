@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -225,6 +228,56 @@ func TestDocumentReadsOne(t *testing.T) {
 		_, err := c.Document(context.Background(), 12)
 		if err == nil || errors.Is(err, filing.ErrNotFound) || !strings.HasPrefix(err.Error(), "GET /api/documents/12/: ") {
 			t.Errorf("%q: %v", bad, err)
+		}
+	}
+}
+
+type failingTransport struct{ err error }
+
+func (f failingTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, f.err }
+
+type timeout struct{}
+
+func (timeout) Error() string { return "secret.host took too long" }
+func (timeout) Timeout() bool { return true }
+
+func TestNetworkErrorsAreCategories(t *testing.T) {
+	for want, cause := range map[string]error{
+		"timed out":                 timeout{},
+		"connection refused":        &net.OpError{Op: "dial", Addr: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1)}, Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)},
+		"host not found":            &net.DNSError{Err: "no such host", Name: "secret.host", IsNotFound: true},
+		"cancelled":                 fmt.Errorf("secret.host: %w", context.Canceled),
+		"network or protocol error": errors.New(`malformed HTTP response "secret"`),
+	} {
+		c, err := New("http://secret.host", token, &http.Client{Transport: failingTransport{cause}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.Documents(context.Background(), true)
+		if err == nil || err.Error() != "GET /api/documents/: "+want {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+}
+
+func TestMalformedResponsesAreNotQuoted(t *testing.T) {
+	for name, answer := range map[string]string{
+		"status line": "secret nonsense\r\n\r\n",
+		"header":      "HTTP/1.1 200 OK\r\nsecret header\r\n\r\n",
+		"chunk":       "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nsecret\r\n",
+	} {
+		c := server(t, func(w http.ResponseWriter, _ *http.Request) {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_, _ = fmt.Fprint(conn, answer)
+			_ = conn.Close()
+		})
+		_, err := c.Documents(context.Background(), true)
+		if err == nil || err.Error() != "GET /api/documents/: network or protocol error" {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

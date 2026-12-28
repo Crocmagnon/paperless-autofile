@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Crocmagnon/paperless-autofile/internal/domain/filing"
@@ -241,11 +243,6 @@ func list[T any](ctx context.Context, c *Client, path string, query url.Values) 
 // do returns the body of a 2xx answer.
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body []byte) ([]byte, error) {
 	fail := func(err error) ([]byte, error) {
-		// A url.Error repeats the whole URL, query included.
-		var urlErr *url.Error
-		if errors.As(err, &urlErr) {
-			err = urlErr.Err
-		}
 		return nil, fmt.Errorf("%s %s: %w", method, path, err)
 	}
 	target := c.baseURL + path
@@ -254,7 +251,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
 	if err != nil {
-		return fail(err)
+		return fail(networkError(err))
 	}
 	req.Header.Set("Authorization", "Token "+c.token)
 	req.Header.Set("Accept", "application/json; version=9")
@@ -263,17 +260,35 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
-		return fail(err)
+		return fail(networkError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	answer, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return fail(err)
+		return fail(networkError(err))
 	}
 	if resp.StatusCode/100 != 2 {
 		return fail(newStatusError(resp.StatusCode, answer))
 	}
 	return answer, nil
+}
+
+// networkError reduces an error to a fixed category: the original quotes the host, its address or
+// what the server sent.
+func networkError(err error) error {
+	var timeout interface{ Timeout() bool }
+	var dns *net.DNSError
+	switch {
+	case errors.Is(err, context.Canceled):
+		return errors.New("cancelled")
+	case errors.As(err, &timeout) && timeout.Timeout():
+		return errors.New("timed out")
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return errors.New("connection refused")
+	case errors.As(err, &dns) && dns.IsNotFound:
+		return errors.New("host not found")
+	}
+	return errors.New("network or protocol error")
 }
 
 // statusError keeps only the keys of an error object: the values may quote the request.
